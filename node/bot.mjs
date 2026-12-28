@@ -63,7 +63,18 @@ async function step(state) {
   const positions = new Map(
     (posList.items ?? [])
       .filter((p) => symbols.includes(String(p.symbol)))
-      .map((p) => [String(p.symbol), { qty: Number(p.qty ?? 0), qtyText: String(p.qty ?? '0') }]),
+      .map((p) => [
+        String(p.symbol),
+        {
+          qty: Number(p.qty ?? 0),
+          qtyText: String(p.qty ?? '0'),
+          // USD market value from the venue. qty alone is not USD:
+          // USD-JPY qty is base-currency units (6000 = $6,000 long),
+          // so qty * price would overstate it ~163x and every
+          // rebalance order would breach the 25% size cap.
+          marketValue: Number(p.market_value ?? 0),
+        },
+      ]),
   );
 
   const signals = [];
@@ -80,8 +91,8 @@ async function step(state) {
 
   let fills = 0;
   for (const { symbol, price } of signals) {
-    const pos = positions.get(symbol) ?? { qty: 0, qtyText: '0' };
-    const current = pos.qty * price;
+    const pos = positions.get(symbol) ?? { qty: 0, qtyText: '0', marketValue: 0 };
+    const current = pos.marketValue;
     const delta = targets.get(symbol) - current;
     if (Math.abs(delta) < equity * 0.003) continue;
     state.seq += 1;
